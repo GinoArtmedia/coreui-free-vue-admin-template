@@ -2,8 +2,17 @@ import { h, resolveComponent } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 
 import DefaultLayout from '@/layouts/DefaultLayout'
+import { useSessionStore } from '@/stores/session'
+
+// 👇 NUEVA ruta de login “plana”
+const LoginPage = () => import('@/views/pages/Login.vue')
 
 const routes = [
+  {
+    path: '/login',
+    name: 'Login',
+    component: LoginPage,
+  },
   {
     path: '/',
     name: 'Home',
@@ -13,13 +22,8 @@ const routes = [
       {
         path: '/dashboard',
         name: 'Dashboard',
-        // route level code-splitting
-        // this generates a separate chunk (about.[hash].js) for this route
-        // which is lazy-loaded when the route is visited.
         component: () =>
-          import(
-            /* webpackChunkName: "dashboard" */ '@/views/dashboard/Dashboard.vue'
-          ),
+          import(/* webpackChunkName: "dashboard" */ '@/views/dashboard/Dashboard.vue'),
       },
       {
         path: '/theme',
@@ -295,8 +299,8 @@ const routes = [
       },
       {
         path: 'login',
-        name: 'Login',
-        component: () => import('@/views/pages/Login'),
+        name: 'LoginAlias',
+        redirect: '/login', // 👈 redirige a la ruta principal de login
       },
       {
         path: 'register',
@@ -308,12 +312,34 @@ const routes = [
 ]
 
 const router = createRouter({
-  history: createWebHashHistory(import.meta.env.BASE_URL),
+  // 👇 sin BASE_URL, para que la URL sea /ashia/#/...
+  history: createWebHashHistory(),
   routes,
   scrollBehavior() {
-    // always scroll to top
     return { top: 0 }
   },
+})
+
+// 👇 Guard global de autenticación
+router.beforeEach(async (to, from, next) => {
+  const session = useSessionStore()
+
+  // La página de login siempre está permitida
+  if (to.path === '/login') {
+    return next()
+  }
+
+  // Si aún no tenemos usuario cargado, intentamos obtener los datos de sesión del backend
+  if (session.user === null && !session.loading) {
+    await session.loadSessionData()
+  }
+
+  // Si después de intentar cargar la sesión seguimos sin usuario, redirigimos a login
+  if (!session.user) {
+    return next('/login')
+  }
+
+  return next()
 })
 
 export default router
